@@ -149,11 +149,17 @@ impl BlockPos {
     /// Dot product of `self` and `v`, both read as vectors.
     ///
     /// Layout code uses it to project a position onto a direction and decide
-    /// which side of a plane it falls on. The component-wise product is
-    /// [`BlockPos::component_mul`]; the `*` operator is reserved for the cross
-    /// product.
-    pub const fn dot(self, v: Self) -> i32 {
-        self.x * v.x + self.y * v.y + self.z * v.z
+    /// which side of a plane it falls on. Each product is widened to `i64` and
+    /// summed with saturation, so the sign stays exact even where the magnitude
+    /// does not fit. The component-wise product is [`BlockPos::component_mul`];
+    /// the `*` operator is reserved for the cross product.
+    pub const fn dot(self, v: Self) -> i64 {
+        let (x, y, z) = (
+            self.x as i64 * v.x as i64,
+            self.y as i64 * v.y as i64,
+            self.z as i64 * v.z as i64,
+        );
+        x.saturating_add(y).saturating_add(z)
     }
 
     /// Component-wise minimum of `self` and `other`.
@@ -551,6 +557,12 @@ mod tests {
     fn vector_helpers_are_componentwise() {
         let (a, b) = (pos(1, 2, 3), pos(4, 5, 6));
         assert_eq!(a.dot(b), 32);
+
+        // Widening keeps the sign when the magnitude exceeds `i64`.
+        let far = pos(i32::MAX, i32::MAX, i32::MAX);
+        assert_eq!(far.dot(far), i64::MAX);
+        assert_eq!(far.dot(pos(i32::MIN, i32::MIN, i32::MIN)), i64::MIN);
+
         assert_eq!(a.min(b), a);
         assert_eq!(a.max(b), b);
         assert_eq!(a.component_mul(b), pos(4, 10, 18));
