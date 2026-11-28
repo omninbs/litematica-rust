@@ -55,7 +55,7 @@ struct Table {
 impl Table {
     /// Builds a table filled by `fill(pos)` returning a state index or AIR.
     fn filled(size: BlockPos, states: Vec<BlockState>, fill: impl Fn(BlockPos) -> u8) -> Self {
-        let mut grid = Vec::with_capacity(BlockSize::of(size).volume() as usize);
+        let mut grid = Vec::with_capacity(BlockSize::from_declared(size).volume() as usize);
         for y in 0..size.y {
             for z in 0..size.z {
                 for x in 0..size.x {
@@ -72,13 +72,13 @@ impl Table {
     }
 
     fn voxel_index(&self, pos: BlockPos) -> usize {
-        BlockSize::of(self.size).index_of(pos).unwrap() as usize
+        BlockSize::from_declared(self.size).index_of(pos).unwrap() as usize
     }
 }
 
 impl Layout for Table {
     fn size(&self) -> BlockSize {
-        BlockSize::of(self.size)
+        BlockSize::from_declared(self.size)
     }
 
     fn block_at(&self, pos: BlockPos) -> Option<BlockState> {
@@ -162,7 +162,7 @@ fn assert_voxels_match(table: &Table, doc: &Document<'_>) {
     assert_eq!(got, expect, "voxel stream");
 
     // Random access must agree with the sequential stream entry by entry.
-    let positions = BlockSize::of(table.size).cartesian_positions();
+    let positions = BlockSize::from_declared(table.size).cartesian_positions();
     for (i, pos) in positions.enumerate() {
         assert_eq!(
             region.palette_id_at(pos),
@@ -317,7 +317,7 @@ struct Sparse {
 
 impl Layout for Sparse {
     fn size(&self) -> BlockSize {
-        BlockSize::of(self.size)
+        BlockSize::from_declared(self.size)
     }
 
     fn block_at(&self, _pos: BlockPos) -> Option<BlockState> {
@@ -402,14 +402,14 @@ fn parsed_region_serializes_itself() {
 
     assert_eq!(copy.regions.len(), 1);
     let region = &copy.regions[0];
-    assert_eq!(region.size(), BlockSize::of(size));
+    assert_eq!(region.size(), BlockSize::from_declared(size));
     assert_eq!(copy.metadata.total_blocks, doc.metadata.total_blocks);
     assert_eq!(
         region.iter_palette_ids().count(),
-        BlockSize::of(size).volume() as usize
+        BlockSize::from_declared(size).volume() as usize
     );
     // The palette is rewritten canonically, so indices may move; states must not.
-    for pos in BlockSize::of(size).cartesian_positions() {
+    for pos in BlockSize::from_declared(size).cartesian_positions() {
         assert_eq!(
             read_view(region.state_at(pos).expect("in bounds")),
             read_view(doc.regions[0].state_at(pos).expect("in bounds")),
@@ -426,7 +426,7 @@ fn placement_and_signed_size_survive_a_rewrite() {
 
     impl Layout for Placed {
         fn size(&self) -> BlockSize {
-            BlockSize::of(BlockPos::new(-2, 3, 1))
+            BlockSize::from_declared(BlockPos::new(-2, 3, 1))
         }
 
         fn position(&self) -> BlockPos {

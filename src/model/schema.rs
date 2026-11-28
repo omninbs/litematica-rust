@@ -162,7 +162,7 @@ impl<S: Source> Decode<S> for BlockPos {
     /// `EnclosingSize` are all written as. Unknown members are skipped.
     ///
     /// A `Size`-shaped field stays signed here, exactly as declared; use
-    /// [`BlockSize::of`] where it becomes a span.
+    /// [`BlockSize::from_declared`] where it becomes a span.
     fn decode(r: &mut Reader<S>, field: &'static str, enclosing: usize) -> Result<Self> {
         /// The axis names in the order a position stores them.
         const AXES: [&str; 3] = ["x", "y", "z"];
@@ -204,12 +204,10 @@ impl Encode for BlockSize {
     /// Writes a span as the signed triple the file expects, rejecting an axis
     /// that does not fit an `i32`.
     fn body<W: IoWrite>(&self, out: &mut Writer<W>) -> Result<()> {
-        let declared = self
-            .to_declared()
-            .map_err(|value| Error::DimensionOverflow {
-                quantity: Quantity::SizeAxis,
-                value: u128::from(value),
-            })?;
+        let declared = BlockPos::try_from(*self).map_err(|value| Error::DimensionOverflow {
+            quantity: Quantity::SizeAxis,
+            value: u128::from(value),
+        })?;
         declared.body(out)
     }
 }

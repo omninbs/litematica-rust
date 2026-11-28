@@ -83,7 +83,7 @@ impl Table {
                 )
             })
             .collect();
-        let mut grid = Vec::with_capacity(BlockSize::of(size).volume() as usize);
+        let mut grid = Vec::with_capacity(BlockSize::from_declared(size).volume() as usize);
         for y in 0..size.y {
             for z in 0..size.z {
                 for x in 0..size.x {
@@ -100,13 +100,13 @@ impl Table {
     }
 
     fn voxel_index(&self, pos: BlockPos) -> usize {
-        BlockSize::of(self.size).index_of(pos).unwrap() as usize
+        BlockSize::from_declared(self.size).index_of(pos).unwrap() as usize
     }
 }
 
 impl Layout for Table {
     fn size(&self) -> BlockSize {
-        BlockSize::of(self.size)
+        BlockSize::from_declared(self.size)
     }
 
     fn block_at(&self, pos: BlockPos) -> Option<BlockState> {

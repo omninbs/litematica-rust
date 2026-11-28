@@ -9,9 +9,11 @@
 //! signed coordinate on every axis; it answers "where". [`BlockSize`] is the
 //! span of a box, a non-negative cell count per axis; it answers "how much".
 //! A file declares both with the same signed triple, because a region may
-//! extend along a negative direction, so [`BlockSize::of`] is the single place
-//! where a declaration becomes a span. Keeping them apart means a position can
-//! never silently bound an index, and a span can never be mistaken for a point.
+//! extend along a negative direction, so [`BlockSize::from_declared`] is the
+//! single place where a declaration becomes a span, and the two `TryFrom`
+//! conversions are where a count triple crosses over. Keeping them apart means
+//! a position can never silently bound an index, and a span can never be
+//! mistaken for a point.
 //!
 //! This module contains world definitions only. File-format concepts built on
 //! top of them — the palette that numbers states, the bit stream that packs
@@ -124,8 +126,8 @@ impl BlockPos {
     /// Creates a position from its three components.
     ///
     /// Any signed triple is a valid world position. When the value is meant as
-    /// the size a file declares, read it through [`BlockSize::of`] instead of
-    /// treating the position itself as a bound.
+    /// the size a file declares, read it through [`BlockSize::from_declared`]
+    /// instead of treating the position itself as a bound.
     pub const fn new(x: i32, y: i32, z: i32) -> Self {
         Self { x, y, z }
     }
@@ -134,7 +136,8 @@ impl BlockPos {
     ///
     /// The result always lies in the positive octant. This is a plain
     /// coordinate operation, not the way to obtain a span; use
-    /// [`BlockSize::of`] to read a signed size as the box it covers.
+    /// [`BlockSize::from_declared`] to read a declared size as the box it
+    /// covers, or [`BlockSize::try_from`] to reject a negative count.
     pub const fn abs(self) -> Self {
         Self {
             x: self.x.abs(),
@@ -351,29 +354,24 @@ impl BlockSize {
         Self { x, y, z }
     }
 
-    /// The extent of the box a signed size spans, sign folded away per axis.
+    /// The extent of the box a file's declared size spans, sign folded away
+    /// per axis.
     ///
-    /// This is the bridge from a file's declared `Size` to the range storage
-    /// indexes: the direction a negative component describes is irrelevant
-    /// once the cell count is known.
-    pub const fn of(pos: BlockPos) -> Self {
+    /// This is the bridge from a declared `Size` to the cell counts storage
+    /// indexes: the direction a negative component describes is irrelevant once
+    /// the count is known. It is infallible because a declaration can always be
+    /// read as a span; that is also why it must not be applied to a computed
+    /// count, where a negative component is a measurement error rather than a
+    /// direction. `BlockSize::try_from` is the fallible path for counts.
+    ///
+    /// `i32::MIN` folds to `2^31`, one cell past what a [`BlockPos`] can name,
+    /// so that span has no declared form to convert back into.
+    pub const fn from_declared(declared: BlockPos) -> Self {
         Self {
-            x: pos.x.unsigned_abs(),
-            y: pos.y.unsigned_abs(),
-            z: pos.z.unsigned_abs(),
+            x: declared.x.unsigned_abs(),
+            y: declared.y.unsigned_abs(),
+            z: declared.z.unsigned_abs(),
         }
-    }
-
-    /// The non-negative signed triple that declares this span in a file, or
-    /// the first axis count that does not fit an `i32`.
-    ///
-    /// A litematic `Size` is signed, while a [`BlockSize`] is always a count.
-    /// This is the only bridge in that direction: callers that write a size
-    /// either accept the result or report the returned axis through their own
-    /// error vocabulary.
-    pub fn to_declared(self) -> std::result::Result<BlockPos, u32> {
-        let axis = |value: u32| i32::try_from(value).map_err(|_| value);
-        Ok(BlockPos::new(axis(self.x)?, axis(self.y)?, axis(self.z)?))
     }
 
     /// Number of cells in the box.
@@ -444,8 +442,8 @@ impl BlockSize {
     ///
     /// Panics if an axis exceeds `i32::MAX + 1`, the largest cell count whose
     /// coordinates still fit a [`BlockPos`]. Writing such a span is rejected
-    /// earlier by [`BlockSize::to_declared`]; enumeration cannot name its
-    /// positions.
+    /// earlier, when a [`BlockSize`] is converted into a [`BlockPos`];
+    /// enumeration cannot name its positions.
     pub fn cartesian_positions(self) -> PositionIter {
         let max = i32::MAX as u32 + 1;
         assert!(
@@ -459,6 +457,37 @@ impl BlockSize {
             z: 0,
             remaining: self.volume(),
         }
+    }
+}
+
+impl TryFrom<BlockPos> for BlockSize {
+    /// A component that was negative, and so cannot be a cell count.
+    type Error = i32;
+
+    /// Reads a triple of counts, rejecting a negative component.
+    ///
+    /// Use this for a span a caller computed, where a negative axis means the
+    /// layout mis-measured itself. A size a file declares is read through
+    /// [`BlockSize::from_declared`], which folds the direction away instead.
+    fn try_from(counts: BlockPos) -> std::result::Result<Self, Self::Error> {
+        let axis = |value: i32| u32::try_from(value).map_err(|_| value);
+        Ok(Self::new(axis(counts.x)?, axis(counts.y)?, axis(counts.z)?))
+    }
+}
+
+impl TryFrom<BlockSize> for BlockPos {
+    /// The first axis count that does not fit an `i32`.
+    type Error = u32;
+
+    /// The non-negative signed triple that declares this span in a file.
+    ///
+    /// A litematic `Size` is signed, while a [`BlockSize`] is always a count,
+    /// and half-open addressing cannot name an axis of `2^31` cells. Callers
+    /// that write a size either accept the result or report the returned axis
+    /// through their own error vocabulary.
+    fn try_from(size: BlockSize) -> std::result::Result<Self, Self::Error> {
+        let axis = |value: u32| i32::try_from(value).map_err(|_| value);
+        Ok(Self::new(axis(size.x)?, axis(size.y)?, axis(size.z)?))
     }
 }
 
@@ -529,8 +558,8 @@ mod tests {
     }
 
     #[test]
-    fn block_size_folds_sign_and_indexes_in_storage_order() {
-        let size = BlockSize::of(pos(-2, 3, -4));
+    fn block_size_from_declared_folds_sign_and_indexes_in_storage_order() {
+        let size = BlockSize::from_declared(pos(-2, 3, -4));
         assert_eq!(size.volume(), 24);
         assert!(size.contains(pos(0, 0, 0)));
         assert!(size.contains(pos(1, 2, 3)));
@@ -541,14 +570,21 @@ mod tests {
         assert_eq!(size.position_at(23), Some(pos(1, 2, 3)));
         assert_eq!(size.position_at(24), None);
 
+        // A computed count is the other crossing: a negative component is
+        // reported instead of repaired, and the span keeps its declared form.
+        assert_eq!(BlockPos::try_from(size), Ok(pos(2, 3, 4)));
+        assert_eq!(BlockSize::try_from(pos(2, -3, 4)), Err(-3));
+
         // The largest addressable axis has exactly `i32::MAX + 1` cells; the
-        // last one is still a valid position, and nothing follows it.
+        // last one is still a valid position, and nothing follows it, but the
+        // span has no declared form since no position names its far corner.
         let widest = BlockSize::new(i32::MAX as u32 + 1, 1, 1);
         assert_eq!(
             widest.position_at(i32::MAX as u64),
             Some(pos(i32::MAX, 0, 0))
         );
         assert_eq!(widest.position_at(i32::MAX as u64 + 1), None);
+        assert_eq!(BlockPos::try_from(widest), Err(i32::MAX as u32 + 1));
     }
 
     #[test]

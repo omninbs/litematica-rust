@@ -118,7 +118,7 @@ impl Geometry {
         payload_bytes: u64,
         offset: usize,
     ) -> Result<Self> {
-        let size = BlockSize::of(size);
+        let size = BlockSize::from_declared(size);
         let volume128 = size.volume();
         let width = palette.width();
 

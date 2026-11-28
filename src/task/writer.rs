@@ -284,7 +284,7 @@ impl<'a, L: Layout> Schematic<'a, L> {
         let size = layout.size();
         let declared_size = match layout.declared_size() {
             Some(declared) => {
-                let span = BlockSize::of(declared);
+                let span = BlockSize::from_declared(declared);
                 if span != size {
                     return Err(Error::LayoutExtentMismatch {
                         declared,
@@ -294,12 +294,10 @@ impl<'a, L: Layout> Schematic<'a, L> {
                 }
                 declared
             }
-            None => size
-                .to_declared()
-                .map_err(|value| Error::DimensionOverflow {
-                    quantity: Quantity::SizeAxis,
-                    value: u128::from(value),
-                })?,
+            None => BlockPos::try_from(size).map_err(|value| Error::DimensionOverflow {
+                quantity: Quantity::SizeAxis,
+                value: u128::from(value),
+            })?,
         };
         let volume = size.volume();
         let volume_field = i32::try_from(volume).map_err(|_| Error::DimensionOverflow {
@@ -549,7 +547,7 @@ mod tests {
 
         impl Layout for Empty {
             fn size(&self) -> BlockSize {
-                BlockSize::of(self.0)
+                BlockSize::try_from(self.0).expect("a layout's extent is a count")
             }
 
             fn block_at(&self, _pos: BlockPos) -> Option<BlockState> {

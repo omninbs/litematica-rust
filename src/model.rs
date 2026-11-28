@@ -128,9 +128,10 @@ pub mod document {
                 lo = lo.min(p.min(p.saturating_add(s).saturating_add(BlockPos::UNIT)));
                 hi = hi.max(p.max(p.saturating_add(s).saturating_sub(BlockPos::UNIT)));
             }
-            Some(BlockSize::of(
-                hi.saturating_sub(lo).saturating_add(BlockPos::UNIT),
-            ))
+            Some(
+                BlockSize::try_from(hi.saturating_sub(lo).saturating_add(BlockPos::UNIT))
+                    .expect("hi is never below lo per axis"),
+            )
         }
     }
 }

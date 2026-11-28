@@ -40,7 +40,7 @@ struct HollowSphere {
 
 impl Layout for HollowSphere {
     fn size(&self) -> BlockSize {
-        BlockSize::of(self.size)
+        BlockSize::try_from(self.size).expect("a sphere's extent is a count")
     }
 
     fn block_at(&self, pos: BlockPos) -> Option<BlockState> {

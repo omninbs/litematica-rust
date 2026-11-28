@@ -22,12 +22,14 @@ cargo add litematica --version ">=0.2.1, <0.3.0"
 
 Three types carry the Minecraft vocabulary. `BlockState` is a namespaced id plus a property map, cheap to clone and deterministically ordered, so it can key a palette. `BlockPos` is a signed world position and supports vector arithmetic, while `BlockSize` is a non-negative cell count per axis, anchored at the origin and half-open, and owns storage-order indexing. Keeping position and span apart stops a signed file size from being used as an index bound, and lets either value move through a query without a conversion type.
 
+The two directions cross over by name, so the sign is never folded by accident: `BlockSize::from_declared` reads a size a file declares, folding each direction into a count, while `TryFrom` converts a computed count triple into a span and rejects a negative component. In reverse, `BlockPos::try_from` derives the declared triple and rejects an axis of `2^31` cells, which no position can name.
+
 ```rust
 use litematica::knowledge::mc::{BlockPos, BlockSize, BlockState};
 
 let stone: BlockState = "minecraft:stone".into();
 let pos = BlockPos::new(3, 2, 5);
-let size = BlockSize::of(BlockPos::new(16, -4, 8)); // negative axes fold into spans
+let size = BlockSize::from_declared(BlockPos::new(16, -4, 8)); // negative axes fold into spans
 
 assert_eq!(BlockState::AIR.name, "minecraft:air");
 assert_eq!(stone.name, "minecraft:stone");

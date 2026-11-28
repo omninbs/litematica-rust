@@ -132,7 +132,7 @@ impl RegionSpec<'_> {
     }
 
     fn volume(&self) -> u64 {
-        BlockSize::of(self.size).volume() as u64
+        BlockSize::from_declared(self.size).volume() as u64
     }
 }
 
@@ -348,7 +348,7 @@ fn stream_matches_document_region_by_region() {
         assert_eq!(region.name, spec.name);
         assert_eq!(region.position, spec.position);
         assert_eq!(region.declared_size(), spec.size);
-        assert_eq!(region.size(), BlockSize::of(spec.size));
+        assert_eq!(region.size(), BlockSize::from_declared(spec.size));
         assert_eq!(region.volume(), spec.volume());
         assert_eq!(region.bits_per_entry(), spec.bits());
         assert_eq!(
